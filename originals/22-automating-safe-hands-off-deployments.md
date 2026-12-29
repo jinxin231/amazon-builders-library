@@ -49,7 +49,39 @@ Amazon 管道会自动验证任何类型的源更改，并将其安全地部署�
 
 ### 代码审查检查清单示例
 
-## 测试 [ ] 您是否为此次变更编写了新的单元测试？ [ ] 您是否为此次变更编写了新的集成测试？ 包括您在本地运行过以测试此次更改的测试命令： ``` mvn test && mvn verify ``` ## 监控 [ ] 我们现有的监控是否会涵盖这一更改？ （不需要添加新的金丝雀/指标/仪表板/警报） [ ] 此次更改是否会对资源和/或限制产生（或积极）影响？ （包括 CPU、内存、AWS 资源、对其他服务的调用） [ ] 此次更改是否可以在不触发任何警报的情况下部署到生产环境？ ## 推出 [ ] 此次更改在获批后是否可以立即合并到管道中？ [ ] 所有依赖的更改是否已部署到生产环境？ [ ] 此次更改在部署到生产环境后是否可以无问题地回滚？
+## 测试
+
+[ ] 您是否为此次变更编写了新的单元测试？
+
+[ ] 您是否为此次变更编写了新的集成测试？
+
+包括您在本地运行过以测试此次更改的测试命令：
+
+```
+
+mvn test && mvn verify
+
+```
+
+## 监控
+
+[ ] 我们现有的监控是否会涵盖这一更改？
+
+（不需要添加新的金丝雀/指标/仪表板/警报）
+
+[ ] 此次更改是否会对资源和/或限制产生（或积极）影响？
+
+（包括 CPU、内存、AWS 资源、对其他服务的调用）
+
+[ ] 此次更改是否可以在不触发任何警报的情况下部署到生产环境？
+
+## 推出
+
+[ ] 此次更改在获批后是否可以立即合并到管道中？
+
+[ ] 所有依赖的更改是否已部署到生产环境？
+
+[ ] 此次更改在部署到生产环境后是否可以无问题地回滚？
 
 ## 构建测试和单元测试
 
@@ -109,19 +141,45 @@ Amazon 管道会自动验证任何类型的源更改，并将其安全地部署�
 
 ### 严重级别较高的微服务警报示例
 
-ALARM("FrontEndApiService_High_Fault_Rate") OR ALARM("FrontEndApiService_High_P50_Latency") OR ALARM("FrontEndApiService_High_P90_Latency") OR ALARM("FrontEndApiService_High_P99_Latency") OR ALARM("FrontEndApiService_High_Cpu_Usage") OR ALARM("FrontEndApiService_High_Memory_Usage") OR ALARM("FrontEndApiService_High_Disk_Usage") OR ALARM("FrontEndApiService_High_Errors_In_Logs") OR ALARM("FrontEndApiService_High_Failing_Health_Checks")
+```text
+ALARM("FrontEndApiService_High_Fault_Rate") OR
+ALARM("FrontEndApiService_High_P50_Latency") OR
+ALARM("FrontEndApiService_High_P90_Latency") OR
+ALARM("FrontEndApiService_High_P99_Latency") OR
+ALARM("FrontEndApiService_High_Cpu_Usage") OR
+ALARM("FrontEndApiService_High_Memory_Usage") OR
+ALARM("FrontEndApiService_High_Disk_Usage") OR
+ALARM("FrontEndApiService_High_Errors_In_Logs") OR
+ALARM("FrontEndApiService_High_Failing_Health_Checks")
+```
 
 部署引入的更改可能会影响上游和下游微服务，因此部署系统需要监控正在部署的微服务的严重级别较高的警报，并监控团队其他微服务的严重级别较高的警报，以确定何时回滚。部署的更改也会影响连续的 canary 测试指标，因此部署系统还需要监控失败的 canary 测试。为了能够自动回滚所有这些可能受到影响的领域，团队会创建严重级别较高的聚合警报，供部署系统进行监控。严重级别较高的聚合警报将团队所有严重级别较高的单个微服务警报的状态和 Canary 警报的状态汇总为单个聚合状态，如以下示例所示。如果团队微服务的任何严重级别较高的警报进入警报状态，则团队在该区域所有微服务中正在进行的所有部署将自动回滚。
 
 ### 严重级别较高的聚合回滚警报示例
 
-ALARM("FrontEndApiService_High_Severity") OR ALARM("BackendApiService_High_Severity") OR ALARM("BackendWorkflows_High_Severity") OR ALARM("Canaries_High_Severity")
+```text
+ALARM("FrontEndApiService_High_Severity") OR
+ALARM("BackendApiService_High_Severity") OR
+ALARM("BackendWorkflows_High_Severity") OR
+ALARM("Canaries_High_Severity")
+```
 
 One-box 阶段仅占总流量的一小部分，所以 one-box 部署所引入的问题可能不会触发该服务的严重级别较高的回滚警报。为了及时捕获并回滚在 one-box 阶段导致问题但尚未到达其他生产阶段的变更，one-box 阶段还会回滚仅限定于这一个 box 的指标。例如，它们会回滚专门由这一个 box 处理的请求的错误率，此类请求仅占请求总数的一小部分。
 
 ### One-box 回滚警报示例
 
-ALARM("High_Severity_Aggregate_Rollback_Alarm") OR ALARM("FrontEndApiService_OneBox_High_Fault_Rate") OR ALARM("FrontEndApiService_OneBox_High_P50_Latency") OR ALARM("FrontEndApiService_OneBox_High_P90_Latency") OR ALARM("FrontEndApiService_OneBox_High_P99_Latency") OR ALARM("FrontEndApiService_OneBox_High_Cpu_Usage") OR ALARM("FrontEndApiService_OneBox_High_Memory_Usage") OR ALARM("FrontEndApiService_OneBox_High_Disk_Usage") OR ALARM("FrontEndApiService_OneBox_High_Errors_In_Logs") OR ALARM("FrontEndApiService_OneBox_Failing_Health_Checks")
+```text
+ALARM("High_Severity_Aggregate_Rollback_Alarm") OR
+ALARM("FrontEndApiService_OneBox_High_Fault_Rate") OR
+ALARM("FrontEndApiService_OneBox_High_P50_Latency") OR
+ALARM("FrontEndApiService_OneBox_High_P90_Latency") OR
+ALARM("FrontEndApiService_OneBox_High_P99_Latency") OR
+ALARM("FrontEndApiService_OneBox_High_Cpu_Usage") OR
+ALARM("FrontEndApiService_OneBox_High_Memory_Usage") OR
+ALARM("FrontEndApiService_OneBox_High_Disk_Usage") OR
+ALARM("FrontEndApiService_OneBox_High_Errors_In_Logs") OR
+ALARM("FrontEndApiService_OneBox_Failing_Health_Checks")
+```
 
 除了回滚服务团队定义的警报以外，我们的部署系统还可以检测并自动回滚我们的内部 Web 服务框架发出的常见指标异常。我们的大多数微服务以标准格式发出请求计数、请求延迟和故障计数等指标。利用这些标准指标，部署系统可以在部署过程中出现指标异常时自动回滚。此类情况包括请求计数突然下降到零，或者延迟或故障数量大大高于正常水平。
 

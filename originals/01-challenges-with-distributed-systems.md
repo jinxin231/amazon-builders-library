@@ -35,7 +35,15 @@
 
 举一个简单的例子，我们来看一下 Pac-Man 实施中的以下代码段。它只在单台计算机上运行，不通过任何网络发送任何消息。
 
-board.move(pacman, user.joystickDirection()) ghosts = board.findAll(":ghost") for (ghost in ghosts) if board.overlaps(pacman, ghost) user.slayBy(":ghost") board.remove(pacman) 返回
+```text
+board.move(pacman, user.joystickDirection())
+ghosts = board.findAll(":ghost")
+for (ghost in ghosts)
+    if board.overlaps(pacman, ghost)
+        user.slayBy(":ghost")
+        board.remove(pacman)
+        返回
+```
 
 现在，我们假设要开发此代码的联网版本，在一个单独的服务器上维护 board 对象的状态。对 board 对象（例如 findAll()）的每次调用都会导致在两台服务器之间发送和接收消息。
 
@@ -114,7 +122,24 @@ board.find("pacman")
 
 总之，普通代码中的一个表达式在硬实时分布式系统代码中变成了十五个额外的步骤。发生这种扩展的原因是客户端和服务器之间的每次往返通信在八个不同的点都有可能发生故障。任何表示网络往返的表达式（例如 board.find("pacman")），都会产生以下结果。
 
-(error, reply) = network.send(remote, actionData) switch error case POST_FAILED: // handle case where you know server didn't get it case RETRYABLE: // handle case where server got it but reported transient failure case FATAL: // handle case where server got it and definitely doesn't like it case UNKNOWN: // i.e., time out // handle case where the *only* thing you know is that the server received // the message; it may have been trying to report SUCCESS, FATAL, or RETRYABLE case SUCCESS if validate(reply) // do something with reply object else // handle case where reply is corrupt/incompatible
+```text
+(error, reply) = network.send(remote, actionData)
+switch error
+    case POST_FAILED:
+        // handle case where you know server didn't get it
+    case RETRYABLE:
+        // handle case where server got it but reported transient failure
+    case FATAL:
+        // handle case where server got it and definitely doesn't like it
+    case UNKNOWN: // i.e., time out
+        // handle case where the *only* thing you know is that the server received
+        // the message; it may have been trying to report SUCCESS, FATAL, or RETRYABLE
+    case SUCCESS
+        if validate(reply)
+            // do something with reply object
+        else
+            // handle case where reply is corrupt/incompatible
+```
 
 这种复杂性是难以避免的。如果代码无法正确处理所有情况，则该服务最终将以奇怪的方式发生故障。想象一下，若尝试为客户端/服务器系统（例如 Pac-Man 示例）可能遇到的所有故障模式编写测试，难度何其之大！
 
@@ -130,7 +155,27 @@ board.find("pacman")
 
 但是等等，情况不止如此。工程师也可能拥有服务器代码。无论客户端、网络和服务器端出现怎样的错误组合，工程师都必须进行测试，以便客户端和服务器最终不会处于损坏状态。服务器代码可能如下所示。
 
-handleFind(channel, message) if !validate(message) channel.send(INVALID_MESSAGE) 返回 if !userThrottle.ok(message.user()) channel.send(RETRYABLE_ERROR) 返回 location = database.lookup(message.user()) if location.error() channel.send(USER_NOT_FOUND) 返回 else channel.send(SUCCESS, location) handleMove(...) ... handleFindAll(...) ... handleRemove(...) ...
+```text
+handleFind(channel, message)
+    if !validate(message)
+        channel.send(INVALID_MESSAGE)
+        返回
+    if !userThrottle.ok(message.user())
+        channel.send(RETRYABLE_ERROR)
+        返回
+    location = database.lookup(message.user())
+    if location.error()
+        channel.send(USER_NOT_FOUND)
+        返回
+    else
+        channel.send(SUCCESS, location)
+handleMove(...)
+    ...
+handleFindAll(...)
+    ...
+handleRemove(...)
+    ...
+```
 
 需要测试四个服务器端函数。假设一台计算机上的每个函数都需进行五次测试，那么就需要进行 20 次测试。由于客户端将多条消息发送到同一服务器，因此测试应模拟不同请求的序列，以确保服务器保持稳健运行。请求的示例包括 find、move、remove 和 findAll。
 
@@ -144,19 +189,53 @@ handleFind(channel, message) if !validate(message) channel.send(INVALID_MESSAGE)
 
 也许最难处理的是上一节中所述的 UNKNOWN 错误类型。客户端无法时时知晓请求是否成功。也许它确实移动了 Pac-Man（或者在银行服务中，从用户的银行账户中提款），或者也许没有。工程师应该如何处理此类情形？ 这很难处理，因为工程师是人，而人往往要在真正的不确定性中挣扎。人类习惯于像下面这样查看代码。
 
-bool isEven(number) switch number % 2 case 0 return true case 1 return false
+```text
+bool isEven(number)
+    switch number % 2
+        case 0
+            return true
+        case 1
+            return false
+```
 
 人类理解此代码，是因为它执行了它应该执行的操作。分布式版本的代码让人类苦不堪言，它会将一些工作分配给服务。
 
-bool distributedIsEven(number) switch mathServer.mod(number, 2) case 0 return true case 1 return false case UNKNOWN return WHAT_THE_FARG?
+```text
+bool distributedIsEven(number)
+    switch mathServer.mod(number, 2)
+        case 0
+            return true
+        case 1
+            return false
+        case UNKNOWN
+            return WHAT_THE_FARG?
+```
 
 人类几乎不可能弄清楚如何正确处理 UNKNOWN。UNKNOWN 的真正含义为何？ 是否应重试代码？ 如果应该，要重试多少次？ 重试之间应等待多长时间？ 当代码有副作用时，情况甚至会更糟。在单台计算机上运行的预算应用程序内部，从账户中提取资金非常容易，如以下示例所示。
 
-class Teller bool doWithdraw(account, amount) switch account.withdraw(amount) case SUCCESS return true case INSUFFICIENT_FUNDS return false
+```text
+class Teller
+    bool doWithdraw(account, amount)
+        switch account.withdraw(amount)
+            case SUCCESS
+                return true
+            case INSUFFICIENT_FUNDS
+                return false
+```
 
 但是，由于出现 UNKNOWN，该应用程序的分布式版本很古怪。
 
-class DistributedTeller bool doWithdraw(account, amount) switch this.accountService.withdraw(account, amount) case SUCCESS return true case INSUFFICIENT_FUNDS return false case UNKNOWN return WHAT_THE_FARG?
+```text
+class DistributedTeller
+    bool doWithdraw(account, amount)
+        switch this.accountService.withdraw(account, amount)
+            case SUCCESS
+                return true
+            case INSUFFICIENT_FUNDS
+                return false
+            case UNKNOWN
+                return WHAT_THE_FARG?
+```
 
 在分布式工程设计中，要想知道为什么事情并非总如表现的那样，就需要弄清楚如何处理 UNKNOWN 错误类型。
 

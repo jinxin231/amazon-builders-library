@@ -49,11 +49,44 @@
 
 使用 Amazon EC2 的 `RunInstances` API 操作和 AWS Command Line Interface (CLI)，我们可以看到带有语义等价响应和自动重试逻辑的幂等性是如何实际运作的。请注意，AWS CLI（与 AWS SDK 一样）支持默认重试策略，此处我们使用的正是该策略。在这个示例中，我们使用以下 AWS CLI 命令启动一个 EC2 实例：
 
-$ aws ec2 run-instances --image-id ami-04fcd96153cb57194 --instance-type t2.micro { "Instances": [ { "Monitoring": { "State": "disabled" }, "StateReason": { "Message": "pending", "Code": "pending" }, "State": { "Code": 0, "Name": "pending" }, "InstanceId": "i-xxxxxxxxxxxxxxxxx", "ImageId": "ami-04fcd96153cb57194", … "ClientToken": "eb3c3141-a229-4ca0-b005-eb922e2cabdc", …
+```text
+$ aws ec2 run-instances --image-id ami-04fcd96153cb57194 --instance-type t2.micro
+{
+  "Instances": [
+    {
+      "Monitoring": { "State": "disabled" },
+      "StateReason": { "Message": "pending", "Code": "pending" },
+      "State": { "Code": 0, "Name": "pending" },
+      "InstanceId": "i-xxxxxxxxxxxxxxxxx",
+      "ImageId": "ami-04fcd96153cb57194",
+      ...
+      "ClientToken": "eb3c3141-a229-4ca0-b005-eb922e2cabdc",
+      ...
+```
 
 在许多 AWS API 操作中，唯一客户端请求标识符是通过 `ClientToken` 字段建模的。请注意，我们在请求中并没有提供唯一客户端请求标识符，但响应中的 `ClientToken` 属性却由远程服务原样回显了出来。这是因为如果调用方未提供标识符，AWS CLI 会自动为请求生成一个唯一 ID，从而在遇到上游服务瞬态故障时能够在“底层”自动执行重试。我们可以通过等待几分钟，然后再次使用 AWS CLI 并传入上一次请求返回的相同 `ClientToken` 发起请求，来模拟重试请求及其响应的效果。值得注意的是，返回的响应与第一次响应非常相似，但并不完全相同：
 
-$ aws ec2 run-instances --image-id ami-04fcd96153cb57194 --instance-type t2.micro --client-token eb3c3141-a229-4ca0-b005-eb922e2cabdc { "Instances": [ { "Monitoring": { "State": "disabled" }, "StateReason": { "Message": "running",  Now running "Code": "running"  Now running }, "State": { "Code": 16,  Now running status code "Name": "running"  Now running }, "InstanceId": "i-xxxxxxxxxxxxxxxxx", "ImageId": "ami-04fcd96153cb57194", … "ClientToken": "eb3c3141-a229-4ca0-b005-eb922e2cabdc", …
+```text
+$ aws ec2 run-instances --image-id ami-04fcd96153cb57194 --instance-type t2.micro \
+    --client-token eb3c3141-a229-4ca0-b005-eb922e2cabdc
+{
+  "Instances": [
+    {
+      "Monitoring": { "State": "disabled" },
+      "StateReason": {
+        "Message": "running",  <- 现在处于运行中
+        "Code": "running"      <- 现在处于运行中
+      },
+      "State": {
+        "Code": 16,            <- 运行中状态码
+        "Name": "running"      <- 现在处于运行中
+      },
+      "InstanceId": "i-xxxxxxxxxxxxxxxxx",
+      "ImageId": "ami-04fcd96153cb57194",
+      ...
+      "ClientToken": "eb3c3141-a229-4ca0-b005-eb922e2cabdc",
+      ...
+```
 
 只要服务支持这种行为，AWS SDK 和 AWS CLI 都会加以利用，以简化客户使用这些工具的体验。我们的 SDK 和 CLI 知道哪些操作支持幂等契约；如果调用方未提供唯一客户端请求标识符，它们会自动生成一个并添加到请求中。发生重试时，这个自动生成的标识符会被复用，从而确保满足请求的“最多一次”（at most once）承诺。由于响应（即使在重试时）在语义上是等价的，调用方的客户端代码可以完全无感知地忽略 SDK 内部发生的任何重试，只需在收到响应后照常处理即可。
 
@@ -67,11 +100,42 @@ $ aws ec2 run-instances --image-id ami-04fcd96153cb57194 --instance-type t2.micr
 
 基于前面的 EC2 实例启动示例，我们可以通过终止之前启动的 EC2 实例来模拟这一边缘情况：
 
-$ aws ec2 terminate-instances --instance-ids i-xxxxxxxxxxxxxxxxx { "TerminatingInstances": [ { "InstanceId": "i-xxxxxxxxxxxxxxxxx", "CurrentState": { "Code": 32, "Name": "shutting-down" }, "PreviousState": { "Code": 16, "Name": "running" } } ] }
+```text
+$ aws ec2 terminate-instances --instance-ids i-xxxxxxxxxxxxxxxxx
+{
+  "TerminatingInstances": [
+    {
+      "InstanceId": "i-xxxxxxxxxxxxxxxxx",
+      "CurrentState": { "Code": 32, "Name": "shutting-down" },
+      "PreviousState": { "Code": 16, "Name": "running" }
+    }
+  ]
+}
+```
 
 接下来，如果我们携带相同的参数和唯一请求标识符，模拟一次“迟到”的 `RunInstances` API 重试请求，我们依然会收到语义等价的响应。不过，如下面的示例所示，该实例现在的状态已是已终止（terminated）：
 
-$ aws ec2 run-instances --image-id ami-04fcd96153cb57194 --instance-type t2.micro --client-token eb3c3141-a229-4ca0-b005-eb922e2cabdc { "Instances": [ { "Monitoring": { "State": "disabled" }, "StateReason": { "Message": "terminated",  Now terminated "Code": "terminated"  Now terminated }, "State": { "Code": 48,  Terminated status code "Name": "terminated"  Now terminated }, "InstanceId": "i-xxxxxxxxxxxxxxxxx", "ImageId": "ami-04fcd96153cb57194", … "ClientToken": "eb3c3141-a229-4ca0-b005-eb922e2cabdc", …
+```text
+$ aws ec2 run-instances --image-id ami-04fcd96153cb57194 --instance-type t2.micro \
+    --client-token eb3c3141-a229-4ca0-b005-eb922e2cabdc
+{
+  "Instances": [
+    {
+      "Monitoring": { "State": "disabled" },
+      "StateReason": {
+        "Message": "terminated",  <- 现在已终止
+        "Code": "terminated"      <- 现在已终止
+      },
+      "State": {
+        "Code": 48,               <- 已终止状态码
+        "Name": "terminated"      <- 现在已终止
+      },
+      "InstanceId": "i-xxxxxxxxxxxxxxxxx",
+      "ImageId": "ami-04fcd96153cb57194",
+      ...
+      "ClientToken": "eb3c3141-a229-4ca0-b005-eb922e2cabdc",
+      ...
+```
 
 为了支持这种行为，我们需要在服务中保留关于初始幂等请求的记录。然而，无限期地保留这些记录并不现实。如果未来某个请求标识符与很久以前使用过的标识符发生碰撞，无限期保留还会对客户体验产生不良影响。不同的服务和服务资源对保留期限的要求各不相同。我们发现，对于 EC2 实例而言，将保留期限限定为“资源的生命周期，再加上一段额外的时间窗口”非常有效——在这段额外窗口之后，我们有理由认为任何迟到的请求要么已经到达，要么已不再有效。
 

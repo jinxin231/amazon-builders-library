@@ -28,11 +28,25 @@
 
 假设存在以下 C 代码段，该代码段说明了处理许多应用程序中内存分配故障的常见模式。该代码使用 malloc() 函数分配内存，然后在执行某种转换时将图像缓冲区复制到该内存中：
 
-pixel_ranges = malloc(image_size); // allocates memory if (pixel_ranges == NULL) { // On error, malloc returns NULL exit(1); } for (i = 0; i < image_size; i++) { pixel_ranges[i] = xform(original_image[i]); }
+```text
+pixel_ranges = malloc(image_size); // allocates memory
+if (pixel_ranges == NULL) {
+    // On error, malloc returns NULL
+    exit(1);
+}
+for (i = 0; i < image_size; i++) {
+    pixel_ranges[i] = xform(original_image[i]);
+}
+```
 
 当 malloc 失败时，代码无法从中正常恢复。实际上，对 malloc 的调用很少失败，因此开发人员经常忽略它在代码中的失败。为什么这种策略如此普遍？ 原因是，在单台计算机上，如果 malloc 失败，则该计算机可能内存不足。因此，存在比一个 malloc 调用失败更大的问题 – 计算机可能即将崩溃。大多数情况下，在单台计算机上，这听起来很合理。许多应用程序并不那么重要，不值得花费力气去解决如此棘手的问题。但如果您确实想处理错误该怎么办？ 在这种情况下，尝试做一些有用的事情颇为棘手。假设我们实施了另一种名为 malloc2 的方法，该方法以不同的方式分配内存，如果默认的 malloc 实施失败，则调用 malloc2：
 
-pixel_ranges = malloc(image_size); if (pixel_ranges == NULL) { pixel_ranges = malloc2(image_size); }
+```text
+pixel_ranges = malloc(image_size);
+if (pixel_ranges == NULL) {
+    pixel_ranges = malloc2(image_size);
+}
+```
 
 初看起来，这段代码似乎可以正常工作，但它存在一些相较其他代码不太明显的问题。首先，回退逻辑难以测试。我们可以拦截对 malloc 的调用并注入故障，但这可能无法准确模拟生产环境中会发生的情况。在生产环境中，如果 malloc 失败，则计算机很可能内存不足或内存较低。您如何模拟这些广泛存在的内存问题？ 即使您可以生成一个低内存环境来运行测试（例如在 Docker 容器中），您如何将低内存条件与 malloc2 回退代码的执行保持一致？
 
@@ -68,7 +82,13 @@ Amazon 零售网站中的回退机制触发的实际重大中断说明了所有�
 
 这种方法效果不错，但该团队还尝试处理缓存（一个单独的进程）由于某种原因而失败的情况。在此场景中，Web 服务器恢复到直接查询数据库的状态。在伪代码中，我们编写了如下类似内容：
 
-if (cache_healthy) { shipping_speed = get_speed_via_cache(sku); } else { shipping_speed = get_speed_from_database(sku); }
+```text
+if (cache_healthy) {
+    shipping_speed = get_speed_via_cache(sku);
+} else {
+    shipping_speed = get_speed_from_database(sku);
+}
+```
 
 回退到直接数据库查询是一种直观的解决方案，在几个月内，它确实发挥了一定作用。但最终结果，缓存全部在同一时间发生故障，这意味着每个 Web 服务器都直接访问数据库。这样就产生了足够的负载来完全锁定数据库。由于数据库中的所有 Web 服务器进程都被阻止，因此整个网站都陷入瘫痪。另外，这种供应链数据库对于物流中心也至关重要，因此故障进一步蔓延，全球所有物流中心都暂停服务，直到问题得到解决。
 

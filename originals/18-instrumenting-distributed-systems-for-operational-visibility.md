@@ -41,11 +41,57 @@ Amazon 的大型系统由许多协同工作的服务组成。每个服务都由�
 
 例如，如果我们实现了一个按产品 ID 来检索产品信息的服务 API 操作，代码可能会类似下例所示。此代码依次在本地缓存、远程缓存和数据库中查找产品信息：
 
-public GetProductInfoResponse getProductInfo(GetProductInfoRequest request) { // check our local cache ProductInfo info = localCache.get(request.getProductId()); // check the remote cache if we didn't find it in the local cache if (info == null) { info = remoteCache.get(request.getProductId()); localCache.put(info); } // finally check the database if we didn't have it in either cache if (info == null) { info = db.query(request.getProductId()); localCache.put(info); remoteCache.put(info); } return info; }
+```text
+public GetProductInfoResponse getProductInfo(GetProductInfoRequest request) {
+    // check our local cache
+    ProductInfo info = localCache.get(request.getProductId());
+    // check the remote cache if we didn't find it in the local cache
+    if (info == null) {
+        info = remoteCache.get(request.getProductId());
+        localCache.put(info);
+    }
+    // finally check the database if we didn't have it in either cache
+    if (info == null) {
+        info = db.query(request.getProductId());
+        localCache.put(info);
+        remoteCache.put(info);
+    }
+    return info;
+}
+```
 
 如果我运营此服务，我需要在此代码中进行大量检测才能了解此服务在生产系统中的行为。我需要能够对失败或缓慢的请求进行故障排查，以及监视不同依赖关系未达下限或行为不当的趋势和迹象。下面是相同的代码，但带有一些问题注释（我需要能够解答这些与整个生产系统相关或针对特定请求的问题）：
 
-public GetProductInfoResponse getProductInfo(GetProductInfoRequest request) { // Which product are we looking up? // Who called the API? What product category is this in? // Did we find the item in the local cache? ProductInfo info = localCache.get(request.getProductId()); if (info == null) { // Was the item in the remote cache? // How long did it take to read from the remote cache? // How long did it take to deserialize the object from the cache? info = remoteCache.get(request.getProductId()); // How full is the local cache? localCache.put(info); } // finally check the database if we didn't have it in either cache if (info == null) { // How long did the database query take? // Did the query succeed? // If it failed, is it because it timed out? Or was it an invalid query? Did we lose our database connection? // If it timed out, was our connection pool full? Did we fail to connect to the database? Or was it just slow to respond? info = db.query(request.getProductId()); // How long did populating the caches take? // Were they full and did they evict other items? localCache.put(info); remoteCache.put(info); } // How big was this product info object? return info; }
+```text
+public GetProductInfoResponse getProductInfo(GetProductInfoRequest request) {
+    // Which product are we looking up?
+    // Who called the API? What product category is this in?
+    // Did we find the item in the local cache?
+    ProductInfo info = localCache.get(request.getProductId());
+    if (info == null) {
+        // Was the item in the remote cache?
+        // How long did it take to read from the remote cache?
+        // How long did it take to deserialize the object from the cache?
+        info = remoteCache.get(request.getProductId());
+        // How full is the local cache?
+        localCache.put(info);
+    }
+    // finally check the database if we didn't have it in either cache
+    if (info == null) {
+        // How long did the database query take?
+        // Did the query succeed?
+        // If it failed, is it because it timed out? Or was it an invalid query? Did we lose our database connection?
+        // If it timed out, was our connection pool full? Did we fail to connect to the database? Or was it just slow to respond?
+        info = db.query(request.getProductId());
+        // How long did populating the caches take?
+        // Were they full and did they evict other items?
+        localCache.put(info);
+        remoteCache.put(info);
+    }
+    // How big was this product info object?
+    return info;
+}
+```
 
 用于解答所有这些问题和更多问题的代码比实际业务逻辑长很多。某些库可以帮助减少检测代码数量，但开发人员仍必须提出与这些库将需要的可见性有关的问题，然后必须特意在检测中写出这些问题。
 
@@ -151,7 +197,8 @@ cat log | grep -P "^RemoteIp=" | cut -d= -f2 | sort | uniq -c | sort -nr | head 
 
 但是，还可以使用许多其他实用的工具来解答有关日志的更复杂问题，这些工具包括：
 
-• jq：https://stedolan.github.io/jq/ • RecordStream：https://github.com/benbernard/RecordStream
+- jq：https://stedolan.github.io/jq/
+- RecordStream：https://github.com/benbernard/RecordStream
 
 ### 分布式日志分析
 
